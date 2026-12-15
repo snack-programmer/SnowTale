@@ -16,6 +16,10 @@ import SpriteKit
     var hiddenForFullscreen = false
     var stopRequested = false
     var pauseGeneration = 0
+    private var screenAsleep = false
+    private var sessionInactive = false
+    private var screenLocked = false
+    private var isRenderingSuspended: Bool { screenAsleep || sessionInactive || screenLocked }
     private var lastStatusClickT: TimeInterval = 0
     private var speedPreviewTimer: Timer?
     nonisolated static let loginLabel = "com.snowtale.desktop"
@@ -192,12 +196,21 @@ import SpriteKit
                                                name: NSApplication.didChangeScreenParametersNotification, object: nil)
 
         let ws = NSWorkspace.shared.notificationCenter
-        for name in [NSWorkspace.screensDidSleepNotification, NSWorkspace.sessionDidResignActiveNotification] {
-            ws.addObserver(self, selector: #selector(suspendRendering), name: name, object: nil)
+        for name in [NSWorkspace.screensDidSleepNotification, NSWorkspace.willSleepNotification] {
+            ws.addObserver(self, selector: #selector(displayWillSleep(_:)), name: name, object: nil)
         }
-        for name in [NSWorkspace.screensDidWakeNotification, NSWorkspace.sessionDidBecomeActiveNotification] {
-            ws.addObserver(self, selector: #selector(resumeRendering), name: name, object: nil)
+        for name in [NSWorkspace.screensDidWakeNotification, NSWorkspace.didWakeNotification] {
+            ws.addObserver(self, selector: #selector(displayDidWake(_:)), name: name, object: nil)
         }
+        ws.addObserver(self, selector: #selector(sessionWillResignActive(_:)),
+                       name: NSWorkspace.sessionDidResignActiveNotification, object: nil)
+        ws.addObserver(self, selector: #selector(sessionDidBecomeActive(_:)),
+                       name: NSWorkspace.sessionDidBecomeActiveNotification, object: nil)
+        let dn = DistributedNotificationCenter.default()
+        dn.addObserver(self, selector: #selector(screenDidLock(_:)),
+                       name: NSNotification.Name("com.apple.screenIsLocked"), object: nil)
+        dn.addObserver(self, selector: #selector(screenDidUnlock(_:)),
+                       name: NSNotification.Name("com.apple.screenIsUnlocked"), object: nil)
         ws.addObserver(self, selector: #selector(spaceChanged),
                        name: NSWorkspace.activeSpaceDidChangeNotification, object: nil)
         idleTimer = Timer.scheduledTimer(timeInterval: 5.0, target: self, selector: #selector(checkIdleScreensaver), userInfo: nil, repeats: true)
@@ -220,27 +233,67 @@ import SpriteKit
     @objc func spaceChanged() {
         scene.noteSpaceChange()
         scene.dockAcc = 1.0
-        guard !scene.isPaused, !stopRequested, !hiddenForFullscreen else { return }
+        guard !stopRequested, !hiddenForFullscreen, !isRenderingSuspended else { return }
         window.orderFrontRegardless()
-        (window.contentView as? SKView)?.isPaused = false
-        refreshStatusTitle()
+        applyRenderingState()
     }
 
-    @objc func suspendRendering() {
-        (window.contentView as? SKView)?.isPaused = true
+    @objc func displayWillSleep(_ notification: Notification) {
+        screenAsleep = true
+        applyRenderingState()
     }
 
-    @objc func resumeRendering() {
-        guard !scene.isPaused, !stopRequested, !hiddenForFullscreen else { return }
-        (window.contentView as? SKView)?.isPaused = false
+    @objc func displayDidWake(_ notification: Notification) {
+        screenAsleep = false
+        applyRenderingState()
+    }
+
+    @objc func sessionWillResignActive(_ notification: Notification) {
+        sessionInactive = true
+        applyRenderingState()
+    }
+
+    @objc func sessionDidBecomeActive(_ notification: Notification) {
+        sessionInactive = false
+        screenLocked = false
+        applyRenderingState()
+    }
+
+    @objc func screenDidLock(_ notification: Notification) {
+        screenLocked = true
+        applyRenderingState()
+    }
+
+    @objc func screenDidUnlock(_ notification: Notification) {
+        screenLocked = false
+        sessionInactive = false
+        applyRenderingState()
+    }
+
+    private func applyRenderingState() {
+        guard let view = window.contentView as? SKView else { return }
+        if stopRequested {
+            scene.isPaused = true
+            view.isPaused = true
+            return
+        }
+        if isRenderingSuspended || hiddenForFullscreen {
+            scene.isPaused = false
+            view.isPaused = true
+            return
+        }
+        scene.isPaused = false
+        view.isPaused = false
+        window.orderFrontRegardless()
         refreshStatusTitle()
+        if settingsShown { refreshSettingsView() }
     }
 
     func handleFullscreenState(_ isFullscreen: Bool) {
         if !Cfg.showOverFullscreen && isFullscreen && !stopRequested {
             guard !hiddenForFullscreen else { return }
             hiddenForFullscreen = true
-            (window.contentView as? SKView)?.isPaused = true
+            applyRenderingState()
             window.orderOut(nil)
             startFullscreenMonitor()
             refreshStatusTitle()
@@ -248,11 +301,7 @@ import SpriteKit
         } else if (!isFullscreen || Cfg.showOverFullscreen) && hiddenForFullscreen {
             hiddenForFullscreen = false
             stopFullscreenMonitor()
-            if !stopRequested {
-                scene.isPaused = false
-                (window.contentView as? SKView)?.isPaused = false
-                window.orderFrontRegardless()
-            }
+            applyRenderingState()
             refreshStatusTitle()
             if settingsShown { refreshSettingsView() }
         }
@@ -1847,9 +1896,7 @@ import SpriteKit
             stopFullscreenMonitor()
             scene.clearAll()
             scene.snowfallEnabled = true
-            scene.isPaused = false
-            (window.contentView as? SKView)?.isPaused = false
-            window.orderFrontRegardless()
+            applyRenderingState()
             refreshStatusTitle()
             refreshSettingsView()
         }
