@@ -5,7 +5,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build:
@@ -32,14 +32,35 @@ jobs:
           lipo -archs "$BIN" | grep -qx "arm64"
           plutil -extract LSMinimumSystemVersion raw "$RUNNER_TEMP/dist/SnowTale.app/Contents/Info.plist"
 
-      - name: Package artifact
+      - name: Package DMG
         run: |
-          mkdir -p "$RUNNER_TEMP/artifact"
-          ditto -c -k --keepParent "$RUNNER_TEMP/dist/SnowTale.app" "$RUNNER_TEMP/artifact/SnowTale-macos26-arm64.zip"
+          STAGING="$RUNNER_TEMP/dmg"
+          DMG="$RUNNER_TEMP/SnowTale-macos26-arm64.dmg"
+          rm -rf "$STAGING" "$DMG"
+          mkdir -p "$STAGING"
+          ditto "$RUNNER_TEMP/dist/SnowTale.app" "$STAGING/SnowTale.app"
+          ln -s /Applications "$STAGING/Applications"
+          hdiutil create -volname "SnowTale" -srcfolder "$STAGING" -ov -format UDZO "$DMG"
+          ls -lh "$DMG"
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
           name: SnowTale-macos26-arm64
-          path: ${{ runner.temp }}/artifact/SnowTale-macos26-arm64.zip
+          path: ${{ runner.temp }}/SnowTale-macos26-arm64.dmg
           if-no-files-found: error
+
+      - name: Publish nightly release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="nightly"
+          DMG="$RUNNER_TEMP/SnowTale-macos26-arm64.dmg"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release delete "$TAG" --yes --cleanup-tag
+          fi
+          gh release create "$TAG" "$DMG" \
+            --target "$GITHUB_SHA" \
+            --title "Nightly Build" \
+            --notes "Automated nightly build from ${GITHUB_SHA}" \
+            --prerelease
