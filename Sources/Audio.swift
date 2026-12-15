@@ -129,14 +129,21 @@ import AVFoundation
     private(set) var tracks: [Track] = []
     private(set) var currentIndex = 0
     private(set) var isPlaying = false
-    var isShuffle = false
+    var isShuffle = false {
+        didSet { UserDefaults.standard.set(isShuffle, forKey: savedShuffleKey) }
+    }
     var volume: Float = 0.68 {
-        didSet { filePlayer?.volume = volume }
+        didSet {
+            filePlayer?.volume = volume
+            UserDefaults.standard.set(Double(volume), forKey: savedVolumeKey)
+        }
     }
     var onStateChange: (() -> Void)?
 
     private var filePlayer: AVAudioPlayer?
     private let savedURLsKey = "wic_local_music_paths"
+    private let savedShuffleKey = "wic_music_shuffle"
+    private let savedVolumeKey = "wic_music_volume"
 
     private static let builtInDefs: [(file: String, title: String)] = [
         ("We Wish You.mp3", "We Wish You a Merry Christmas"),
@@ -163,6 +170,11 @@ import AVFoundation
 
     private override init() {
         super.init()
+        let ud = UserDefaults.standard
+        isShuffle = ud.object(forKey: savedShuffleKey) != nil ? ud.bool(forKey: savedShuffleKey) : false
+        if ud.object(forKey: savedVolumeKey) != nil {
+            volume = min(1, max(0, Float(ud.double(forKey: savedVolumeKey))))
+        }
         for def in Self.builtInDefs {
             if let u = Self.resolveBuiltInURL(fileName: def.file) {
                 tracks.append(Track(title: def.title, subtitle: "Kevin MacLeod · CC-BY 4.0", url: u, isBuiltIn: true))

@@ -3,10 +3,42 @@ import Cocoa
 // MARK: - 参数设置（随便改）
 
 enum Cfg {
-    static var targetFlakes = 340            // 同时飘落的雪花数量（40...950）
-    static var flakeSizeScale: CGFloat = 1.0 // 雪花大小倍率（0.55...1.65）
-    static var windBias: CGFloat = 0         // 风力风向偏移（-1.0 左风 ... +1.0 右风）
-    static var driftDepth: CGFloat = 24      // 底部最大积雪厚度（pt，10...48）
+    private enum Key {
+        static let targetFlakes = "wic_target_flakes"
+        static let flakeSizeScale = "wic_flake_size_scale"
+        static let windBias = "wic_wind_bias"
+        static let driftDepth = "wic_drift_depth"
+        static let snowOnWindows = "wic_snow_on_windows"
+        static let snowOnDock = "wic_snow_on_dock"
+        static let dockHoverDropSnow = "wic_dock_hover_drop_snow"
+        static let autoClear = "wic_auto_clear"
+        static let snowballsEnabled = "wic_snowballs_enabled"
+        static let dockBuddyEnabled = "wic_dock_buddy_enabled"
+        static let buddyCounts = "wic_buddy_counts"
+        static let plowStyle = "wic_plow_style"
+        static let plowSpeedScale = "wic_plow_speed_scale"
+        static let plowLivePreview = "wic_plow_live_preview"
+        static let sweepInterval = "wic_sweep_interval"
+        static let garlandsEnabled = "wic_garlands_enabled"
+        static let garlandPreset = "wic_garland_preset"
+        static let garlandTwinkle = "wic_garland_twinkle"
+        static let christmasTreesEnabled = "wic_christmas_trees_enabled"
+        static let christmasTreePlacement = "wic_christmas_tree_placement"
+        static let showOverFullscreen = "wic_show_over_fullscreen"
+        static let saveBattery = "wic_save_battery"
+        static let screensaverIdleSeconds = "wic_screensaver_idle_seconds"
+        static let reindeerInterval = "wic_reindeer_interval"
+        static let jingle = "wic_jingle"
+        static let santaWithReindeer = "wic_santa_with_reindeer"
+    }
+
+    private static let defaults = UserDefaults.standard
+    private static var loading = false
+
+    static var targetFlakes = 340 { didSet { save(targetFlakes, Key.targetFlakes) } }            // 同时飘落的雪花数量（40...950）
+    static var flakeSizeScale: CGFloat = 1.0 { didSet { save(Double(flakeSizeScale), Key.flakeSizeScale) } } // 雪花大小倍率（0.55...1.65）
+    static var windBias: CGFloat = 0 { didSet { save(Double(windBias), Key.windBias) } }       // 风力风向偏移（-1.0 左风 ... +1.0 右风）
+    static var driftDepth: CGFloat = 24 { didSet { save(Double(driftDepth), Key.driftDepth) } } // 底部最大积雪厚度（pt，10...48）
     static var windowPileMax: CGFloat { max(8, driftDepth * 0.68) }
     static var dockPileMax: CGFloat { max(10, driftDepth * 0.85) }
     static var groundPileMax: CGFloat { driftDepth }
@@ -33,34 +65,95 @@ enum Cfg {
     static let maxBalls = 20                 // 停放着的雪球超过这个数量时，被移除最旧的那些
     static let dockGain: CGFloat = 3.0       // 落到程序坞上的雪按这个倍数计算，好让它堆得起来
 
-    static var snowOnWindows = true          // 窗口顶部积雪
-    static var snowOnDock = true             // 程序坞积雪
-    static var dockHoverDropSnow = false     // Dock 图标放大时是否震落 Dock 积雪与雪球（默认关闭，平滑跟随）
-    static var autoClear = true              // 地面堆满时是否让铲雪车自动出动
-    static var snowballsEnabled = true       // 雪球与雪人交互开关
-    static var dockBuddyEnabled = true       // 圣诞伙伴团总开关
-    static var buddyCounts: [Int] = [1, 1, 1, 1, 1, 1] // 每位伙伴数量：0小狗 / 1企鹅 / 2麋鹿 / 3姜饼人 / 4北极熊 / 5小精灵（各自 0...3）
-    static var plowStyle = 0                 // 0 经典黄 / 1 圣诞红 / 2 姜饼糖 / 3 冰晶雪
-    static var plowSpeedScale: CGFloat = 1.0 // 铲雪小推车速度倍率（0.5...2.2）
-    static var plowLivePreview = true        // 调配模式：点击涂装配色时实时预览推车效果
+    static var snowOnWindows = true { didSet { save(snowOnWindows, Key.snowOnWindows) } }          // 窗口顶部积雪
+    static var snowOnDock = true { didSet { save(snowOnDock, Key.snowOnDock) } }                   // 程序坞积雪
+    static var dockHoverDropSnow = false { didSet { save(dockHoverDropSnow, Key.dockHoverDropSnow) } } // Dock 图标放大时是否震落 Dock 积雪与雪球（默认关闭，平滑跟随）
+    static var autoClear = true { didSet { save(autoClear, Key.autoClear) } }                      // 地面堆满时是否让铲雪车自动出动
+    static var snowballsEnabled = true { didSet { save(snowballsEnabled, Key.snowballsEnabled) } } // 雪球与雪人交互开关
+    static var dockBuddyEnabled = true { didSet { save(dockBuddyEnabled, Key.dockBuddyEnabled) } } // 圣诞伙伴团总开关
+    static var buddyCounts: [Int] = [1, 1, 1, 1, 1, 1] { didSet { save(buddyCounts, Key.buddyCounts) } } // 每位伙伴数量：0小狗 / 1企鹅 / 2麋鹿 / 3姜饼人 / 4北极熊 / 5小精灵（各自 0...3）
+    static var plowStyle = 0 { didSet { save(plowStyle, Key.plowStyle) } }                         // 0 经典黄 / 1 圣诞红 / 2 姜饼糖 / 3 冰晶雪
+    static var plowSpeedScale: CGFloat = 1.0 { didSet { save(Double(plowSpeedScale), Key.plowSpeedScale) } } // 铲雪小推车速度倍率（0.5...2.2）
+    static var plowLivePreview = true { didSet { save(plowLivePreview, Key.plowLivePreview) } }     // 调配模式：点击涂装配色时实时预览推车效果
     static let cleanupThreshold: CGFloat = 0.8  // 触发铲雪车的地面堆积程度（0...1）
     static let sweepDuration: CGFloat = 7.0  // 铲雪车走完整个屏幕需要的基准秒数
-    static var sweepInterval: CGFloat = 180  // 距上次清扫这么多秒后铲雪车也会自己出来
+    static var sweepInterval: CGFloat = 180 { didSet { save(Double(sweepInterval), Key.sweepInterval) } } // 距上次清扫这么多秒后铲雪车也会自己出来
 
-    static var garlandsEnabled = true        // 顶部彩灯串开关
-    static var garlandPreset = 0             // 0 经典 / 1 暖光 / 2 冰晶 / 3 糖果
-    static var garlandTwinkle: CGFloat = 0.45 // 闪烁速度（0 慢呼吸 ... 1 派对快闪）
+    static var garlandsEnabled = true { didSet { save(garlandsEnabled, Key.garlandsEnabled) } }     // 顶部彩灯串开关
+    static var garlandPreset = 0 { didSet { save(garlandPreset, Key.garlandPreset) } }              // 0 经典 / 1 暖光 / 2 冰晶 / 3 糖果
+    static var garlandTwinkle: CGFloat = 0.45 { didSet { save(Double(garlandTwinkle), Key.garlandTwinkle) } } // 闪烁速度（0 慢呼吸 ... 1 派对快闪）
 
-    static var christmasTreesEnabled = true  // Dock / 屏幕底部圣诞树装饰开关
-    static var christmasTreePlacement = 0    // 0 仅 Dock 两侧 / 1 仅屏幕底部 / 2 Dock + 底部
+    static var christmasTreesEnabled = true { didSet { save(christmasTreesEnabled, Key.christmasTreesEnabled) } } // Dock / 屏幕底部圣诞树装饰开关
+    static var christmasTreePlacement = 0 { didSet { save(christmasTreePlacement, Key.christmasTreePlacement) } } // 0 仅 Dock 两侧 / 1 仅屏幕底部 / 2 Dock + 底部
 
-    static var showOverFullscreen = true     // 在全屏应用上方下雪
-    static var saveBattery = false           // 省电模式（降帧并减少雪花数）
-    static var screensaverIdleSeconds = 0    // 圣诞屏保空闲自动触发秒数（0=仅手动，30/60/180/300/600）
+    static var showOverFullscreen = true { didSet { save(showOverFullscreen, Key.showOverFullscreen) } } // 在全屏应用上方下雪
+    static var saveBattery = false { didSet { save(saveBattery, Key.saveBattery) } }               // 省电模式（降帧并减少雪花数）
+    static var screensaverIdleSeconds = 0 { didSet { save(screensaverIdleSeconds, Key.screensaverIdleSeconds) } } // 圣诞屏保空闲自动触发秒数（0=仅手动，30/60/180/300/600）
 
-    static var reindeerInterval: CGFloat = 600  // 驯鹿多久飞过一次
-    static var jingle = false                // 驯鹿飞过时是否响铃儿响叮当
-    static var santaWithReindeer = true      // 圣诞老人驾驭驯鹿雪橇开关
+    static var reindeerInterval: CGFloat = 600 { didSet { save(Double(reindeerInterval), Key.reindeerInterval) } } // 驯鹿多久飞过一次
+    static var jingle = false { didSet { save(jingle, Key.jingle) } }                              // 驯鹿飞过时是否响铃儿响叮当
+    static var santaWithReindeer = true { didSet { save(santaWithReindeer, Key.santaWithReindeer) } } // 圣诞老人驾驭驯鹿雪橇开关
+
+    private static func save(_ value: Any, _ key: String) {
+        guard !loading else { return }
+        defaults.set(value, forKey: key)
+    }
+
+    private static func flag(_ key: String, default value: Bool) -> Bool {
+        guard defaults.object(forKey: key) != nil else { return value }
+        return defaults.bool(forKey: key)
+    }
+
+    private static func integer(_ key: String, default value: Int, range: ClosedRange<Int>) -> Int {
+        guard defaults.object(forKey: key) != nil else { return value }
+        return min(max(defaults.integer(forKey: key), range.lowerBound), range.upperBound)
+    }
+
+    private static func double(_ key: String, default value: CGFloat, range: ClosedRange<CGFloat>) -> CGFloat {
+        guard defaults.object(forKey: key) != nil else { return value }
+        return min(max(CGFloat(defaults.double(forKey: key)), range.lowerBound), range.upperBound)
+    }
+
+    private static func option(_ key: String, default value: Int, options: [Int]) -> Int {
+        guard defaults.object(forKey: key) != nil else { return value }
+        let stored = defaults.integer(forKey: key)
+        return options.contains(stored) ? stored : value
+    }
+
+    static func load() {
+        loading = true
+        defer { loading = false }
+        targetFlakes = integer(Key.targetFlakes, default: 340, range: 40...950)
+        flakeSizeScale = double(Key.flakeSizeScale, default: 1.0, range: 0.55...1.65)
+        windBias = double(Key.windBias, default: 0, range: -1...1)
+        driftDepth = double(Key.driftDepth, default: 24, range: 10...48)
+        snowOnWindows = flag(Key.snowOnWindows, default: true)
+        snowOnDock = flag(Key.snowOnDock, default: true)
+        dockHoverDropSnow = flag(Key.dockHoverDropSnow, default: false)
+        autoClear = flag(Key.autoClear, default: true)
+        snowballsEnabled = flag(Key.snowballsEnabled, default: true)
+        dockBuddyEnabled = flag(Key.dockBuddyEnabled, default: true)
+        if let stored = defaults.object(forKey: Key.buddyCounts) as? [Int], stored.count == 6 {
+            buddyCounts = stored.map { min(3, max(0, $0)) }
+        } else {
+            buddyCounts = [1, 1, 1, 1, 1, 1]
+        }
+        plowStyle = integer(Key.plowStyle, default: 0, range: 0...3)
+        plowSpeedScale = double(Key.plowSpeedScale, default: 1.0, range: 0.5...2.2)
+        plowLivePreview = flag(Key.plowLivePreview, default: true)
+        sweepInterval = CGFloat(option(Key.sweepInterval, default: 180, options: [60, 180, 300, 600]))
+        garlandsEnabled = flag(Key.garlandsEnabled, default: true)
+        garlandPreset = integer(Key.garlandPreset, default: 0, range: 0...3)
+        garlandTwinkle = double(Key.garlandTwinkle, default: 0.45, range: 0...1)
+        christmasTreesEnabled = flag(Key.christmasTreesEnabled, default: true)
+        christmasTreePlacement = integer(Key.christmasTreePlacement, default: 0, range: 0...2)
+        showOverFullscreen = flag(Key.showOverFullscreen, default: true)
+        saveBattery = flag(Key.saveBattery, default: false)
+        screensaverIdleSeconds = option(Key.screensaverIdleSeconds, default: 0, options: [0, 30, 60, 180, 300, 600])
+        reindeerInterval = CGFloat(option(Key.reindeerInterval, default: 600, options: [60, 300, 600, 1800]))
+        jingle = flag(Key.jingle, default: false)
+        santaWithReindeer = flag(Key.santaWithReindeer, default: true)
+    }
     static let reindeerFlightDuration: CGFloat = 9.0  // 驯鹿一次飞过的秒数
 
     static var effectiveTargetFlakes: Int {

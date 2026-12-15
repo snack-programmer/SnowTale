@@ -9,6 +9,7 @@ if lockFD >= 0 && flock(lockFD, LOCK_EX | LOCK_NB) != 0 {
 }
 
 MainActor.assumeIsolated {
+    Cfg.load()
     let app = NSApplication.shared
     let delegate = AppDelegate()
     app.delegate = delegate
