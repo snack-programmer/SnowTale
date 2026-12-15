@@ -156,6 +156,11 @@ private let dynamicCoreDockGetOrientation: CoreDockGetOrientationFn? = {
     private var fetching = false
     private let queue = DispatchQueue(label: "winter.dock-tracker", qos: .utility)
 
+    nonisolated static func isAutoHideEnabled() -> Bool {
+        let dock = UserDefaults(suiteName: "com.apple.dock")
+        return (dock?.object(forKey: "autohide") as? Bool) ?? false
+    }
+
     init() {
         isTrusted = AXIsProcessTrusted()
     }

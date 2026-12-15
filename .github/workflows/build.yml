@@ -1,0 +1,45 @@
+name: Build SnowTale
+
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-26
+    env:
+      MIN_MACOS: "26.0"
+      ARCHS: "arm64"
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Show toolchain
+        run: |
+          sw_vers
+          swiftc --version
+
+      - name: Build SnowTale.app
+        run: zsh make-app.sh "$RUNNER_TEMP/dist"
+
+      - name: Verify build
+        run: |
+          BIN="$RUNNER_TEMP/dist/SnowTale.app/Contents/MacOS/WinterIsComing"
+          file "$BIN"
+          lipo -archs "$BIN" | grep -qx "arm64"
+          plutil -extract LSMinimumSystemVersion raw "$RUNNER_TEMP/dist/SnowTale.app/Contents/Info.plist"
+
+      - name: Package artifact
+        run: |
+          mkdir -p "$RUNNER_TEMP/artifact"
+          ditto -c -k --keepParent "$RUNNER_TEMP/dist/SnowTale.app" "$RUNNER_TEMP/artifact/SnowTale-macos26-arm64.zip"
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: SnowTale-macos26-arm64
+          path: ${{ runner.temp }}/artifact/SnowTale-macos26-arm64.zip
+          if-no-files-found: error
